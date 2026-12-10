@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  # MongoDB Service
+  mongodb:
+    image: mongo:latest
+    container_name: nalam_mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: nalam_telemedicine
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - nalam_network
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend Server
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: nalam_server
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      MONGODB_URI: mongodb://mongodb:27017/nalam_telemedicine
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - nalam_network
+    restart: unless-stopped
+
+  # Frontend Client
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: nalam_client
+    ports:
+      - "3000:80"
+    environment:
+      VITE_API_URL: http://localhost:5000
+    depends_on:
+      - server
+    networks:
+      - nalam_network
+    restart: unless-stopped
+
+volumes:
+  mongodb_data:
+
+networks:
+  nalam_network:
+    driver: bridge
